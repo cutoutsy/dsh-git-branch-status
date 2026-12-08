@@ -165,3 +165,48 @@ GET /git-branch/status?session=<sessionId>
 ## 许可证
 
 [Apache-2.0](LICENSE)
+
+## 常见问题
+
+### detached HEAD 时显示什么？
+
+当会话工作目录处于 detached HEAD（分离头指针）状态时，输入框下方不再显示分支名，而是显示当前提交的短提交号，并在前面加 `@`：
+
+- **标签内容**：`@1a2b3c4`，仍然是分支图标加文字，位置与普通分支时一致；
+- **颜色**：分支名文字改为警告色（CSS 变量 `--dsw-alias-state-warn-primary`），提醒你当前不在任何分支上；
+- **悬停提示**：中文界面为「分离头指针，提交 1a2b3c4」，英文界面为「Detached at 1a2b3c4」；
+- **无障碍名称**：中文界面为 `Git 分支 @1a2b3c4`，英文界面为 `Git branch @1a2b3c4`。
+
+短提交号来自 `git rev-parse --short HEAD`，默认 7 位；若在仓库中不唯一，`git` 会自动加长。标签最迟在下一次轮询（约 20 秒）或窗口重新获得焦点时更新。此时 `GET /git-branch/status` 返回的 `branch` 字段就是短提交号，`detached` 为 `true`。
+
+### 为什么显示的是 `@<短提交号>` 而不是分支名？
+
+因为 detached HEAD 表示 `HEAD` 直接指向某个提交，而不是指向某个分支，此时 `git symbolic-ref --short -q HEAD` 没有输出，插件就拿不到分支名，只能退回用短提交号标识当前检出的提交。
+
+常见进入 detached HEAD 的方式包括：
+
+```bash
+git checkout <commit>      # 按提交检出
+git checkout <tag>         # 按标签检出
+git switch --detach <ref>  # 显式分离
+```
+
+CI 系统、子模块，以及部分工具的临时检出也可能让工作目录停在 detached HEAD 上。
+
+### detached HEAD 下新提交的改动会丢吗？
+
+不会立刻丢失，但这些提交不属于任何分支，切换走后只能通过提交号找回。想保留改动，先基于当前提交建一个分支：
+
+```bash
+git switch -c <new-branch>
+```
+
+建好分支后，标签会恢复成普通分支名。
+
+### 为什么有时连 `@<短提交号>` 都不显示？
+
+以下情况插件会完全隐藏标签，输入框保持原样：
+
+- 工作目录不在 Git 仓库内；
+- 系统 `PATH` 中找不到 `git`；
+- `git` 调用失败或超时（单次调用上限 4 秒），例如仓库损坏、权限异常。
